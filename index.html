@@ -1,0 +1,123 @@
+<!DOCTYPE html>
+<html lang="sv">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>TreeBuilder mobil</title>
+<meta name="claude:search" content="TreeBuilder för mobilen: bygg procedurella träd och växter med reglage och se dem i 3D med vind direkt i telefonen. Välj art, dra i reglagen för stam, grenar, löv och bark, byt LOD och exportera .glb för Blender i en zip. Retroinspirerad editor med pappersfärgade paneler och svarta konturer.">
+<link rel="stylesheet" href="./mobile.css">
+<script>try { const t = localStorage.getItem("tbm_theme"); if (t === "dark" || t === "light") document.documentElement.dataset.theme = t; } catch (e) {}</script>
+<script type="importmap">
+{ "imports": {
+    "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.min.js",
+    "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+} }
+</script>
+</head>
+<body>
+<section id="view"><canvas id="canvas"></canvas></section>
+
+<header id="top">
+  <div class="brand" id="brand">TreeBuilder</div>
+  <select id="preset" aria-label="Art"></select>
+  <button id="dice" class="icon" aria-label="Slumpa ny variant" title="Slumpa ny variant">
+    <svg viewBox="0 0 24 24" width="20" height="20"><rect x="3" y="3" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="8" cy="8" r="1.6" fill="currentColor"/><circle cx="16" cy="16" r="1.6" fill="currentColor"/><circle cx="12" cy="12" r="1.6" fill="currentColor"/><circle cx="16" cy="8" r="1.6" fill="currentColor"/><circle cx="8" cy="16" r="1.6" fill="currentColor"/></svg>
+  </button>
+</header>
+
+<div id="pill" role="status"></div>
+<div id="lods" class="seg">
+  <button data-lod="0" class="active">LOD0</button><button data-lod="1">1</button><button data-lod="2">2</button><button data-lod="3">3</button>
+</div>
+
+<aside id="sheet" hidden>
+  <div class="sheethead">
+    <h2 id="sheettitle">Reglage</h2>
+    <button id="sheetclose" class="icon" aria-label="Stäng">✕</button>
+  </div>
+  <div class="sheetbody">
+    <div id="pane-controls" class="pane"></div>
+
+    <div id="pane-view" class="pane" hidden>
+      <div class="block">
+        <button id="eye">Ögonhöjd (1,8 m)</button>
+        <button id="refit">Hela trädet</button>
+        <button id="allLods">Visa alla LOD</button>
+      </div>
+      <label class="chk"><input type="checkbox" id="wire"> Trådmodell</label>
+      <label class="chk"><input type="checkbox" id="splines" checked> Spline-vy medan du drar i stam och grenar</label>
+      <label class="chk"><input type="checkbox" id="final" checked> Bygg hela trädet när du släpper reglaget</label>
+      <label class="chk"><input type="checkbox" id="remesh"> Remesh av stam och grenar i förhandsvisningen (långsamt, exporten har det alltid)</label>
+      <label class="chk"><input type="checkbox" id="match"> Matcha LOD-silhuett i förhandsvisningen (långsamt)</label>
+      <h3>Ljus</h3>
+      <label class="chk"><input type="checkbox" id="sunon" checked> Sol</label>
+      <label class="lrow">Solens riktning <input type="range" id="sunaz" min="-180" max="180" step="1" value="-142"></label>
+      <label class="lrow">Solens höjd <input type="range" id="sunel" min="3" max="90" step="1" value="53"></label>
+      <label class="lrow">Tema
+        <select id="theme"><option value="light">Ljust retro</option><option value="dark">Mörkt retro</option></select>
+      </label>
+      <p id="stats" class="hint"></p>
+    </div>
+
+    <div id="pane-wind" class="pane" hidden>
+      <label class="chk"><input type="checkbox" id="windon" checked> Vind</label>
+      <label class="lrow">Styrka <input type="range" id="wstrength" min="0" max="3" step="0.05" value="1"></label>
+      <label class="lrow">Riktning <input type="range" id="wdir" min="-180" max="180" step="1" value="0"></label>
+      <label class="lrow">Hastighet <input type="range" id="wspeed" min="0" max="4" step="0.05" value="1"></label>
+      <label class="lrow">Byar <input type="range" id="wgust" min="0" max="2" step="0.05" value="0.6"></label>
+      <label class="lrow">Bytakt <input type="range" id="wgustfreq" min="0.2" max="3" step="0.05" value="1"></label>
+      <label class="lrow">Kvistar fladdrar <input type="range" id="wtwig" min="0" max="3" step="0.05" value="1"></label>
+    </div>
+
+    <div id="pane-save" class="pane" hidden>
+      <label class="lrow">Namn <input id="name" type="text" autocomplete="off"></label>
+      <div class="two">
+        <label class="lrow">Version <input id="version" type="number" min="1" max="999" value="1" inputmode="numeric"></label>
+        <label class="lrow">Varianter <input id="variants" type="number" min="1" max="10" value="1" inputmode="numeric"></label>
+      </div>
+      <button id="export" class="primary wide">Exportera .glb (i en zip)</button>
+      <p class="hint" id="exporthint">Bygger alla LOD med remesh och matchade silhuetter, som på datorn. Det kan ta en minut i mobilen. Packa upp zippen och importera .glb i Blender med TreeBuilder-tillägget.</p>
+      <h3>Inställningar</h3>
+      <div class="block">
+        <button id="savepreset">Spara preset här</button>
+        <button id="savejson">Ladda ner .json</button>
+        <button id="open">Öppna .glb eller .json</button>
+      </div>
+      <input type="file" id="openfile" accept=".glb,.json,application/json,model/gltf-binary" hidden>
+      <p class="hint">Egna presets sparas i den här webbläsaren och finns under Egna i artlistan. Ladda ner .json för att flytta dem till datorn: lägg filen i Dokument\TreeBuilder\presets.</p>
+      <div id="mine"></div>
+    </div>
+  </div>
+</aside>
+
+<nav id="dock">
+  <button data-pane="controls">Reglage</button>
+  <button data-pane="view">Vy</button>
+  <button data-pane="wind">Vind</button>
+  <button data-pane="save">Spara</button>
+</nav>
+
+<div id="boot">
+  <div class="bootbox">
+    <div class="brand">TreeBuilder</div>
+    <p id="boottext">Laddar …</p>
+    <div class="bar"><div id="bootbar"></div></div>
+    <p class="hint">Första gången laddas Python och numpy ner (cirka 16 MB). Sedan körs allt i telefonen, utan dator.</p>
+  </div>
+</div>
+
+<dialog id="dlg">
+  <form method="dialog">
+    <p id="dlgtext"></p>
+    <input id="dlginput" type="text" autocomplete="off" hidden>
+    <div class="dlgbtns"><button value="cancel" id="dlgcancel">Avbryt</button><button value="ok" id="dlgok" class="primary">OK</button></div>
+  </form>
+</dialog>
+
+<script>
+// if the page's scripts never start (no network to the script CDN), say so instead of waiting forever
+setTimeout(() => { const t = document.getElementById('boottext'); if (t && t.textContent === 'Laddar …') t.textContent = 'Sidan kunde inte ladda sina bibliotek (three.js och Python från cdn.jsdelivr.net). Kontrollera nätet och ladda om sidan.'; }, 25000);
+</script>
+<script type="module" src="./mobile.js"></script>
+</body>
+</html>
