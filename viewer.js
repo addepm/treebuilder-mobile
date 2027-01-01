@@ -252,6 +252,72 @@ ${mat.userData.tb_feather ? 'if (diffuseColor.a < 0.03) discard;' : '#include <a
     (keepNormals && (mat.userData.tb_color_var || mat.userData.tb_yellow_var) ? 'V' : '');
 }
 
+// Field stone: the same picture as the Blender add-on's stone_material. The granite image is laid
+// on from three sides and blended, each stone has its own place in it and its own tint, and moss
+// takes over with a ragged edge where _leaf_axis says (x = how mossy, z = -how willingly).
+function patchStone(mat, felt) {
+  const mc = mat.userData.tb_moss_color || [0.39, 0.43, 0.21];
+  mat.normalMap = null;       // the relief comes from the image's alpha
+  mat.onBeforeCompile = (shader) => {
+    Object.assign(shader.uniforms, wind);
+    shader.uniforms.uTile = { value: mat.userData.tb_tile || 1.6 };
+    shader.uniforms.uFelt = { value: (felt && felt.map) || null };
+    shader.uniforms.uFeltH = { value: (felt && felt.aoMap) || null };
+    shader.uniforms.uMoss = { value: new THREE.Vector4(...mc.map((c) => Math.pow(c, 2.2)), mat.userData.tb_moss || 0) };
+    shader.vertexShader = WIND_VERTEX + 'varying vec3 vTint; varying vec2 vWish; varying float vOwn;\n' +
+      shader.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
+  transformed = tbWind(transformed); vBarkBlend = _bark_blend; vRest = position; vRestN = normal; vOwn = _leaf_phase;
+  vWish = vec2(_leaf_axis.x, -_leaf_axis.z);
+  float t = _leaf_phase;
+  vTint = mix(vec3(0.52, 0.54, 0.58), vec3(0.84, 0.87, 0.91), clamp(t / 0.1, 0.0, 1.0));
+  vTint = mix(vTint, vec3(1.0), clamp((t - 0.1) / 0.32, 0.0, 1.0));
+  vTint = mix(vTint, vec3(1.14, 0.98, 0.90), clamp((t - 0.42) / 0.22, 0.0, 1.0));
+  vTint = mix(vTint, vec3(1.26, 1.20, 1.10), clamp((t - 0.64) / 0.2, 0.0, 1.0));
+  vTint = mix(vTint, vec3(0.86, 0.80, 0.72), clamp((t - 0.84) / 0.16, 0.0, 1.0));`);
+    shader.fragmentShader = `uniform float uTile; uniform vec4 uMoss; uniform sampler2D uFelt, uFeltH;
+varying vec3 vRest, vRestN, vTint; varying vec2 vWish; varying float vOwn, vBarkBlend;
+float tbMossy = 0.0, tbHigh = 0.0;
+float tbHash(vec3 p) { p = fract(p * 0.1031); p += dot(p, p.zyx + 31.32); return fract((p.x + p.y) * p.z); }
+float tbVal(vec3 p) {
+  vec3 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(mix(tbHash(i), tbHash(i + vec3(1, 0, 0)), f.x), mix(tbHash(i + vec3(0, 1, 0)), tbHash(i + vec3(1, 1, 0)), f.x), f.y),
+    mix(mix(tbHash(i + vec3(0, 0, 1)), tbHash(i + vec3(1, 0, 1)), f.x), mix(tbHash(i + vec3(0, 1, 1)), tbHash(i + vec3(1, 1, 1)), f.x), f.y), f.z);
+}
+float tbFbm(vec3 p) { return (tbVal(p) + 0.6 * tbVal(p * 2.1 + 7.0) + 0.36 * tbVal(p * 4.3 + 3.0) + 0.22 * tbVal(p * 8.9)) / 2.18; }
+vec4 tbBox(sampler2D t, vec3 p, vec3 w) { return texture2D(t, p.zy) * w.x + texture2D(t, p.xz) * w.y + texture2D(t, p.xy) * w.z; }
+` + shader.fragmentShader
+      .replace('#include <map_fragment>', `
+  vec3 tbW = pow(abs(normalize(vRestN)), vec3(6.0));
+  tbW /= tbW.x + tbW.y + tbW.z;
+  vec4 rock = tbBox(map, vRest / uTile + vOwn * vec3(37.1, 13.7, 71.3), tbW);
+  float thin = clamp((vWish.y + uMoss.a - 1.0) * 2.2 + 0.5, 0.0, 1.0) * clamp(uMoss.a * 8.0, 0.0, 1.0);
+  float want = max(vWish.x, thin);
+  tbMossy = clamp((want + 1.15 * (tbFbm(vRest * 18.0) - 0.5)) * 7.0 - 3.0, 0.0, 1.0) * clamp(want * 12.0, 0.0, 1.0);
+  vec3 col = rock.rgb * vTint;
+  tbHigh = rock.a * 0.015 + tbFbm(vRest * 7.0) * 0.05;
+  if (tbMossy > 0.0) {
+    vec3 green = tbBox(uFelt, vRest / 0.3, tbW).rgb;
+    float big = tbFbm(vRest * 2.3);
+    green *= mix(mix(vec3(0.42, 0.50, 0.36), vec3(0.82, 0.84, 0.70), clamp((big - 0.33) / 0.19, 0.0, 1.0)), vec3(1.0, 0.86, 0.62), clamp((big - 0.52) / 0.18, 0.0, 1.0));
+    green = mix(green, vec3(0.10, 0.062, 0.03), 0.55 * clamp(tbFbm(vRest * 42.0) * 9.0 - 5.6, 0.0, 1.0));
+    col = mix(col, green * (0.5 + 0.5 * want), tbMossy);
+    tbHigh = mix(tbHigh, tbBox(uFeltH, vRest / 0.3, tbW).r * 0.010 + tbFbm(vRest * 28.0) * 0.03 + 0.006, tbMossy);
+  }
+  diffuseColor.rgb *= col * clamp(1.0 + 0.95 * vBarkBlend, 0.0, 1.0);`)
+      .replace('#include <normal_fragment_maps>', `
+  {
+    // bump from the height in metres (after Mikkelsen)
+    vec3 px = dFdx(vViewPosition), py = dFdy(vViewPosition);
+    vec3 r1 = cross(py, normal), r2 = cross(normal, px);
+    float det = dot(px, r1);
+    vec3 g = sign(det) * (dFdx(tbHigh) * r1 + dFdy(tbHigh) * r2);
+    normal = normalize(abs(det) * normal + g);
+  }`)
+      .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = mix(roughness, 0.98, tbMossy);');
+  };
+  mat.customProgramCacheKey = () => 'tbstone';
+}
+
 function windDepthMaterial(map) {
   const m = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, map, alphaTest: map ? 0.5 : 0 });
   m.onBeforeCompile = (shader) => {
@@ -388,7 +454,7 @@ export class Viewer {
       return keys[img && img.name] || null;
     };
     const swap = (m) => {
-      for (const slot of ['map', 'normalMap']) {
+      for (const slot of ['map', 'normalMap', 'aoMap']) {
         const tex = m[slot];
         const key = keyOf(tex);
         if (!key) continue;
@@ -411,6 +477,10 @@ export class Viewer {
     const lowerIndex = mats.findIndex((m) => /_BarkLower$/.test(m.name || ''));
     const lower = lowerIndex >= 0 ? await parser.getDependency('material', lowerIndex) : null;
     if (lower) swap(lower);
+    // stones: no triangle uses the moss material, the stone's shader reads its images
+    const feltIndex = mats.some((m) => m.extras && m.extras.tb_stone) ? mats.findIndex((m) => /_Moss$/.test(m.name || '')) : -1;
+    const felt = feltIndex >= 0 ? await parser.getDependency('material', feltIndex) : null;
+    if (felt) swap(felt);
 
     const root = gltf.scene;
     root.traverse((o) => {
@@ -437,6 +507,11 @@ export class Viewer {
           };
           m.customProgramCacheKey = () => 'tbFur';
         }
+        return;
+      }
+      if (m.userData.tb_stone) {
+        patchStone(m, felt);
+        o.customDepthMaterial = windDepthMaterial(null);
         return;
       }
       // moss is cards with cut-out fronds, lit like leaves

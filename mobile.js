@@ -421,7 +421,7 @@ function showStats() {
   if (!r) return;
   const cm = (m) => (m < 1 ? `${Math.round(m * 1000) / 10} cm` : `${m} m`).replace('.', ',');
   const stone = r.stones !== undefined;
-  const rows = r.lods.map((l) => `<tr><td>LOD${l.lod}</td><td>${l.total_tris.toLocaleString('sv')}</td><td>${l.bark_tris.toLocaleString('sv')}</td><td>${(stone ? l.moss_tris || 0 : l.leaf_tris).toLocaleString('sv')}</td></tr>`).join('');
+  const rows = r.lods.map((l) => `<tr><td>LOD${l.lod}</td><td>${l.total_tris.toLocaleString('sv')}</td><td>${l.bark_tris.toLocaleString('sv')}</td><td>${stone ? 'ingår' : l.leaf_tris.toLocaleString('sv')}</td></tr>`).join('');
   const extra = stone ? ` ${r.stones} ${r.stones === 1 ? 'sten' : 'stenar'}${r.dims ? `, ${cm(r.dims.below_m)} under mark` : ''}.` : '';
   $('stats').innerHTML = `Höjd ${cm(r.height_m)}, bredd ${cm(r.width_m)}. Figuren är 1,8 m.${extra}` +
     `<table><tr><th></th><th>Trianglar</th><th>${stone ? 'Sten' : 'Bark'}</th><th>${stone ? 'Mossa' : 'Löv'}</th></tr>${rows}</table>`;
