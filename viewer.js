@@ -333,6 +333,7 @@ export class Viewer {
   frame() {
     const dt = this.clock.getDelta();
     if (this.windOn) wind.uTime.value += dt;
+    if (this.mixer && this.animalsOn !== false) { this.mixer.update(dt); this.animTime = this.mixer.time; }
     this.controls.update();
     this.renderer.render(this.scene, this.camera);
   }
@@ -380,6 +381,12 @@ export class Viewer {
       o.frustumCulled = false; // wind moves vertices outside the rest-pose bounds
       const m = o.material;
       swap(m);
+      if (m.userData.tb_animal) {
+        // squirrels and birds: skinned, played by the mixer below, no wind
+        o.userData.tbAnimal = true;
+        if (m.alphaTest) { m.transparent = false; m.side = THREE.DoubleSide; m.shadowSide = THREE.DoubleSide; }
+        return;
+      }
       // moss is cards with cut-out fronds, lit like leaves
       const isMoss = /_MossFuzz$/.test(m.name || '');
       const isLeaf = /_Leaves$/.test(m.name || '') || isMoss;
@@ -415,6 +422,13 @@ export class Viewer {
     this.tree = root;
     if (!(this.drag && this.drag.prune)) this.clearPruneMarks();
     this.scene.add(root);
+    // the animals' loop keeps its time when the tree is rebuilt
+    this.mixer = null;
+    if (gltf.animations && gltf.animations.length) {
+      this.mixer = new THREE.AnimationMixer(root);
+      for (const clip of gltf.animations) this.mixer.clipAction(clip).play();
+      this.mixer.setTime(this.animTime || 0);
+    }
     if (this.skel) this.skel.visible = false;
     this.lodNodes = [];
     root.traverse((o) => { const m = /_LOD(\d+)$/.exec(o.name || ''); if (m && !o.isMesh) this.lodNodes[+m[1]] = o; });
@@ -468,7 +482,9 @@ export class Viewer {
   bounds(obj) {
     const box = new THREE.Box3();
     obj.updateMatrixWorld(true);
-    box.setFromObject(obj);
+    // the tree only: a bird out on its flight should not move the camera
+    obj.traverse((o) => { if (o.isMesh && !o.userData.tbAnimal) box.expandByObject(o); });
+    if (box.isEmpty()) box.setFromObject(obj);
     return box;
   }
 
@@ -726,7 +742,7 @@ export class Viewer {
     // moss goes on wood: the brush looks straight through the leaves
     const mine = (o) => (this.mossOn ? /_(Bark|Stone|Moss|MossFuzz)$/.test((o.material && o.material.name) || '')
       : !part || ((o.material && o.material.name) || '').endsWith(part));
-    this.tree.traverse((o) => { if (o.isMesh && vis(o) && mine(o)) out.push(o); });
+    this.tree.traverse((o) => { if (o.isMesh && !o.userData.tbAnimal && vis(o) && mine(o)) out.push(o); });
     return out;
   }
 
