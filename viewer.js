@@ -724,7 +724,7 @@ export class Viewer {
     // materials are named <plant>_Fruit, _Leaves, _Stem: shape only the chosen part
     const part = this.brushPart && !this.pruneOn && !this.mossOn ? '_' + this.brushPart[0].toUpperCase() + this.brushPart.slice(1) : '';
     // moss goes on wood: the brush looks straight through the leaves
-    const mine = (o) => (this.mossOn ? /_(Bark|Moss|MossFuzz)$/.test((o.material && o.material.name) || '')
+    const mine = (o) => (this.mossOn ? /_(Bark|Stone|Moss|MossFuzz)$/.test((o.material && o.material.name) || '')
       : !part || ((o.material && o.material.name) || '').endsWith(part));
     this.tree.traverse((o) => { if (o.isMesh && vis(o) && mine(o)) out.push(o); });
     return out;

@@ -183,7 +183,7 @@ function fieldRow(field, base, onChange) {
 }
 
 // groups that start open on a new species
-const OPEN = ['Träd', 'Jordgubbe', 'Broccoli'];
+const OPEN = ['Träd', 'Jordgubbe', 'Broccoli', 'Sten', 'Enskild sten', 'Stenröse', 'Stenmur'];
 function buildControls() {
   const root = $('controls');
   const scroller = root.closest('.sheetbody');
@@ -194,6 +194,7 @@ function buildControls() {
   const type = state.params.type || 'tree';
   for (const group of state.schema) {
     if (group.types && !group.types.includes(type)) continue;
+    if (group.when && !visible(group)) continue;
     const det = el('details');
     det.dataset.group = group.group;
     det.open = open.has(group.group);
@@ -320,17 +321,17 @@ async function run(draft) {
 // selection brush (params.sculpt, plants/sculpt.py). One tool at a time; a finger that starts on
 // the model draws, one that starts beside it turns the camera.
 const TOOLS = {
-  prune: { label: 'Sax', tree: true, count: (p) => (p.prune || []).length, unit: 'klipp' },
-  moss: { label: 'Mossa', tree: true, count: (p) => ((p.moss || {}).paint || []).length, unit: 'drag' },
-  sculpt: { label: 'Forma', tree: false, count: (p) => (p.sculpt || []).length, unit: 'drag' },
+  prune: { label: 'Sax', types: ['tree'], count: (p) => (p.prune || []).length, unit: 'klipp' },
+  moss: { label: 'Mossa', types: ['tree', 'stone'], count: (p) => ((p.moss || {}).paint || []).length, unit: 'drag' },
+  sculpt: { label: 'Forma', types: ['strawberry', 'broccoli'], count: (p) => (p.sculpt || []).length, unit: 'drag' },
 };
 let tool = null;
 const isTree = () => !state.params.type || state.params.type === 'tree';
 
 function toolUi() {
-  const tree = isTree();
-  for (const [name, t] of Object.entries(TOOLS)) $('t-' + name).hidden = t.tree !== tree;
-  if (tool && TOOLS[tool].tree !== tree) setTool(null);
+  const type = state.params.type || 'tree';
+  for (const [name, t] of Object.entries(TOOLS)) $('t-' + name).hidden = !t.types.includes(type);
+  if (tool && !TOOLS[tool].types.includes(type)) setTool(null);
   const n = tool ? TOOLS[tool].count(state.params) : 0;
   $('tcount').textContent = n ? `${n} ${TOOLS[tool].unit}` : '';
   $('tundo').hidden = !n;
@@ -382,7 +383,7 @@ function initTools() {
   };
   viewer.onMoss = (st) => {
     if (state.params.height) st.h = state.params.height;
-    if (!state.params.moss) state.params.moss = { top: 0, foot: 0, length: 0.045 };
+    if (!state.params.moss) state.params.moss = { top: 0, foot: 0, length: state.params.type === 'stone' ? 0.03 : 0.045 };
     setPaint([...(state.params.moss.paint || []), st]);
   };
 
@@ -419,9 +420,11 @@ function showStats() {
   const r = state.report;
   if (!r) return;
   const cm = (m) => (m < 1 ? `${Math.round(m * 1000) / 10} cm` : `${m} m`).replace('.', ',');
-  const rows = r.lods.map((l) => `<tr><td>LOD${l.lod}</td><td>${l.total_tris.toLocaleString('sv')}</td><td>${l.bark_tris.toLocaleString('sv')}</td><td>${l.leaf_tris.toLocaleString('sv')}</td></tr>`).join('');
-  $('stats').innerHTML = `Höjd ${cm(r.height_m)}, bredd ${cm(r.width_m)}. Figuren är 1,8 m.` +
-    `<table><tr><th></th><th>Trianglar</th><th>Bark</th><th>Löv</th></tr>${rows}</table>`;
+  const stone = r.stones !== undefined;
+  const rows = r.lods.map((l) => `<tr><td>LOD${l.lod}</td><td>${l.total_tris.toLocaleString('sv')}</td><td>${l.bark_tris.toLocaleString('sv')}</td><td>${(stone ? l.moss_tris || 0 : l.leaf_tris).toLocaleString('sv')}</td></tr>`).join('');
+  const extra = stone ? ` ${r.stones} ${r.stones === 1 ? 'sten' : 'stenar'}${r.dims ? `, ${cm(r.dims.below_m)} under mark` : ''}.` : '';
+  $('stats').innerHTML = `Höjd ${cm(r.height_m)}, bredd ${cm(r.width_m)}. Figuren är 1,8 m.${extra}` +
+    `<table><tr><th></th><th>Trianglar</th><th>${stone ? 'Sten' : 'Bark'}</th><th>${stone ? 'Mossa' : 'Löv'}</th></tr>${rows}</table>`;
 }
 
 // the tree being edited survives a reload of the page
@@ -434,7 +437,7 @@ function fillPresets(selectId) {
   const sel = $('preset');
   sel.innerHTML = '';
   const all = [...state.presets, ...mine().map((p) => ({ id: 'egen/' + p.name, name: p.name, kind: 'egen', params: p.params }))];
-  for (const [kind, label] of [['art', 'Träd'], ['bgpal', 'BgPal'], ['gront', 'Frukt och grönsaker'], ['egen', 'Egna'], ['fil', 'Öppnade filer']]) {
+  for (const [kind, label] of [['art', 'Träd'], ['bgpal', 'BgPal'], ['gront', 'Frukt och grönsaker'], ['sten', 'Stenar'], ['egen', 'Egna'], ['fil', 'Öppnade filer']]) {
     const items = all.filter((p) => p.kind === kind);
     if (!items.length) continue;
     const og = document.createElement('optgroup');
