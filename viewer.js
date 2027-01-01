@@ -68,6 +68,40 @@ vec3 tbWind(vec3 p) {
 }
 `;
 
+// The animals ride on their branch: the same maths as tbWind for the spot where each one sits, as a
+// turn and a shift of a group round the animal. tb_wind (fauna/behave.py) holds that spot over time.
+const gust = (t, d) => {
+  const x = t * 0.35 * wind.uGustFreq.value - 0.08 * d;
+  const g = Math.min(Math.max((Math.sin(x) + 0.6 * Math.sin(2.3 * x + 1.7) + 0.3 * Math.sin(4.1 * x + 0.5) - 0.3) / 1.4, 0), 1);
+  return 1 + wind.uGust.value * 1.6 * g * g * (3 - 2 * g);
+};
+const SW = { W: new THREE.Vector3(), bend: new THREE.Vector3(), ax: new THREE.Vector3(), p: new THREE.Vector3(),
+  q: new THREE.Vector3(), piv: new THREE.Vector3(), qb: new THREE.Quaternion(), qt: new THREE.Quaternion() };
+function swayAnimal(g, time, origin) {
+  const { data } = g.userData, n = data.k.length;
+  const x = (((time % data.loop) + data.loop) % data.loop) * data.fps;
+  const i = Math.min(Math.floor(x), n - 1), a = data.k[i], b = data.k[(i + 1) % n], f = x - Math.floor(x);
+  const same = a[0] === b[0], v = (j) => (same || j > 3 ? a[j] + (b[j] - a[j]) * f : a[j]);
+  const an = data.a[a[0]], s = wind.uStrength.value, t = wind.uTime.value * wind.uSpeed.value, d = wind.uDir.value;
+  const { W, bend, ax, p, q, piv, qb, qt } = SW;
+  W.set(Math.cos(d), 0, -Math.sin(d)); bend.set(0, 1, 0).cross(W).normalize();
+  const along = origin.x * W.x + origin.z * W.z, travel = -0.15 * along;
+  q.set(v(4), v(6), -v(5)); p.copy(q); piv.set(an[0], an[2], -an[1]);
+  const gb = gust(t, along + piv.dot(W)), tp = an[4] * 6.2832 + travel, tf = v(3) * wind.uTwig.value * 0.12 * s * gb;
+  p.addScaledVector(W, (Math.sin(t * 4.3 + tp) * 0.7 + 0.5 * (gb - 1)) * tf);
+  p.addScaledVector(bend, Math.sin(t * 5.9 + tp * 1.7) * tf);
+  p.y += 0.5 * Math.sin(t * 3.7 + tp * 2.3) * tf;
+  const ph = an[3] * 6.2832 + travel;
+  const bs = (Math.sin(t * 1.9 + ph) * 0.6 * (0.6 + 0.4 * gb) + 0.5 * gb) * wind.uBranch.value * 0.15 * s * v(2);
+  qb.setFromAxisAngle(ax.copy(bend).addScaledVector(W, Math.sin(t * 1.3 + ph * 3) * 0.4).normalize(), bs);
+  p.sub(piv).applyQuaternion(qb).add(piv);
+  const ts = (Math.sin(t * 0.8 + travel) * 0.35 + 0.65 * gust(t, along)) * wind.uTrunk.value * 0.06 * s * v(1);
+  qt.setFromAxisAngle(bend, ts);
+  p.applyQuaternion(qt);
+  g.quaternion.copy(qt).multiply(qb);
+  g.position.copy(p).sub(q.applyQuaternion(g.quaternion));
+}
+
 // Bark without visible repeats. The bark image tiles around and along the stem; here every
 // patch of the stem reads it from another place. Two readings are always at hand, one for the
 // even and one for the odd patches of a noise field, and each only moves while it is hidden, so
@@ -334,8 +368,13 @@ export class Viewer {
     const dt = this.clock.getDelta();
     if (this.windOn) wind.uTime.value += dt;
     if (this.mixer && this.animalsOn !== false) { this.mixer.update(dt); this.animTime = this.mixer.time; }
+    this.sway();
     this.controls.update();
     this.renderer.render(this.scene, this.camera);
+  }
+
+  sway() {
+    if (this.animals) for (const g of this.animals) swayAnimal(g, this.animTime || 0, this.tree.position);
   }
 
   // The server sends textures the viewer already has as 1x1 placeholders; swap the cached
@@ -384,7 +423,20 @@ export class Viewer {
       if (m.userData.tb_animal) {
         // squirrels and birds: skinned, played by the mixer below, no wind
         o.userData.tbAnimal = true;
-        if (m.alphaTest) { m.transparent = false; m.side = THREE.DoubleSide; m.shadowSide = THREE.DoubleSide; }
+        if (m.alphaTest) {
+          // fur and feathers: soft edges, the coat's own normals on both sides, a little light through them
+          m.transparent = false; m.side = THREE.DoubleSide; m.shadowSide = THREE.DoubleSide;
+          m.alphaToCoverage = true;
+          if (m.map) m.map.anisotropy = 8;
+          m.onBeforeCompile = (sh) => {
+            sh.fragmentShader = sh.fragmentShader
+              .replace('#include <normal_fragment_begin>',
+                THREE.ShaderChunk.normal_fragment_begin.replace('gl_FrontFacing ? 1.0 : - 1.0', '1.0'))
+              .replace('#include <lights_fragment_end>',
+                '#include <lights_fragment_end>\nreflectedLight.indirectDiffuse += diffuseColor.rgb * 0.06;');
+          };
+          m.customProgramCacheKey = () => 'tbFur';
+        }
         return;
       }
       // moss is cards with cut-out fronds, lit like leaves
@@ -424,6 +476,16 @@ export class Viewer {
     this.scene.add(root);
     // the animals' loop keeps its time when the tree is rebuilt
     this.mixer = null;
+    this.animals = [];
+    const riders = [];
+    root.traverse((o) => { if (o.userData.tb_wind) riders.push(o); });
+    for (const o of riders) {
+      const g = new THREE.Group();
+      g.userData.data = JSON.parse(o.userData.tb_wind);
+      o.parent.add(g);
+      g.add(o);
+      this.animals.push(g);
+    }
     if (gltf.animations && gltf.animations.length) {
       this.mixer = new THREE.AnimationMixer(root);
       for (const clip of gltf.animations) this.mixer.clipAction(clip).play();
