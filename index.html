@@ -30,6 +30,12 @@
   <button data-lod="0" class="active">LOD0</button><button data-lod="1">1</button><button data-lod="2">2</button><button data-lod="3">3</button>
 </div>
 
+<div id="prunebar" hidden>
+  <button id="prune" aria-pressed="false">Sax</button>
+  <button id="pundo" hidden>Ångra</button>
+  <span id="pcount"></span>
+</div>
+
 <aside id="sheet" hidden>
   <div class="sheethead">
     <h2 id="sheettitle">Reglage</h2>
@@ -49,6 +55,14 @@
       <label class="chk"><input type="checkbox" id="final" checked> Bygg hela trädet när du släpper reglaget</label>
       <label class="chk"><input type="checkbox" id="remesh"> Remesh av stam och grenar i förhandsvisningen (långsamt, exporten har det alltid)</label>
       <label class="chk"><input type="checkbox" id="match"> Matcha LOD-silhuett i förhandsvisningen (långsamt)</label>
+      <h3>Grensax</h3>
+      <p class="hint">Tryck på Sax uppe till vänster och dra med fingret över grenarna du vill ta bort. Börja draget i luften bredvid trädet för att vrida kameran som vanligt. Saxen klipper bara när en enskild LOD visas.</p>
+      <label class="lrow">Saxens storlek <input type="range" id="pradius" min="8" max="160" step="1" value="36"></label>
+      <label class="lrow">Sax
+        <select id="pmode"><option value="cut">Klipp av där saxen tar</option><option value="whole">Ta bort hela grenen</option></select>
+      </label>
+      <label class="chk"><input type="checkbox" id="pstem"> Får klippa stammen (toppa trädet)</label>
+      <div class="block"><button id="pclear">Ta bort alla klipp</button></div>
       <h3>Ljus</h3>
       <label class="chk"><input type="checkbox" id="sunon" checked> Sol</label>
       <label class="lrow">Solens riktning <input type="range" id="sunaz" min="-180" max="180" step="1" value="-142"></label>

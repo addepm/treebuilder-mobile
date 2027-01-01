@@ -58,6 +58,12 @@ body.open.tall #view { bottom: calc(var(--sb) + 58px + 78vh); bottom: calc(var(-
 .seg button.active { background: var(--head); color: var(--head-ink); }
 #lods { position: fixed; top: calc(var(--st) + 66px); right: calc(var(--sr) + 10px); box-shadow: 3px 3px 0 var(--shadow); }
 
+#prunebar { position: fixed; top: calc(var(--st) + 108px); left: calc(var(--sl) + 8px); display: flex; gap: 8px; align-items: center; z-index: 1; }
+#prunebar[hidden] { display: none; }
+#prunebar button { min-width: 64px; background: var(--panel); }
+#prunebar button[aria-pressed=true] { background: var(--bad); color: #fff; }
+#pcount { background: var(--panel); border: 2px solid var(--line); padding: 2px 6px; font-size: 13px; }
+#pcount:empty { display: none; }
 #dock { position: fixed; left: 0; right: 0; bottom: 0; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr));
   background: var(--panel); border-top: 2px solid var(--line); padding: 6px calc(var(--sr) + 6px) calc(var(--sb) + 6px) calc(var(--sl) + 6px); gap: 6px; z-index: 3; }
 #dock button { box-shadow: none; font-weight: 700; font-size: 14px; padding: 0 4px; }

@@ -272,6 +272,7 @@ const STRUCTURE = /^(trunk|levels|shape|height)(\.|$)/;
 const splineDrag = () => { const t = state.params.type; return $('splines').checked && STRUCTURE.test(state.dragPath || '') && (!t || t === 'tree'); };
 
 function schedule(final) {
+  pruneUi();
   if (final) remember();
   if (!final && timer) return;
   if (final) clearTimeout(timer);
@@ -310,6 +311,53 @@ async function run(draft) {
     busy = false;
     if (pending !== null) { const d = pending; pending = null; run(d); }
   }
+}
+
+// ------------------------------------------------------------ pruning shears (trees)
+// Same as the desktop editor: each drag over the branches is a cut in params.prune, which
+// treebuilder/prune.py applies on every build.
+function pruneUi() {
+  const tree = !state.params.type || state.params.type === 'tree';
+  $('prunebar').hidden = !tree;
+  if (!tree && viewer.pruneOn) setPrune(false);
+  const n = (state.params.prune || []).length;
+  $('pcount').textContent = n ? `${n} klipp` : '';
+  $('pundo').hidden = !n;
+}
+function setPrune(on) {
+  viewer.setPrune(on);
+  $('prune').setAttribute('aria-pressed', String(on));
+  $('prune').textContent = on ? 'Sax på' : 'Sax';
+  if (on && viewer.lod === 'all') status('Saxen klipper bara när en enskild LOD visas. Välj LOD0–3.', 'err');
+}
+function initPrune() {
+  const radius = () => { viewer.prunePx = Number($('pradius').value); if (viewer.pruneOn) viewer.brushPx = viewer.prunePx; };
+  radius();
+  $('pradius').addEventListener('input', radius);
+  $('pmode').addEventListener('change', (e) => { viewer.pruneMode = e.target.value; });
+  $('pstem').addEventListener('change', (e) => { viewer.pruneStem = e.target.checked; });
+  $('prune').addEventListener('click', () => setPrune(!viewer.pruneOn));
+  // a finger leaves no hover: hide the shears' circle when it lifts
+  window.addEventListener('pointerup', (e) => { if (e.pointerType !== 'mouse') viewer.cursor.style.display = 'none'; });
+  const rebuild = () => { pruneUi(); remember(); run(true); schedule(true); };   // quick look first, then the full tree
+  viewer.onPruneHint = () => status('Saxen klipper bara när en enskild LOD visas. Välj LOD0–3.', 'err');
+  viewer.onPrune = (st) => {
+    if (state.params.height) st.h = state.params.height;
+    state.params.prune = [...(state.params.prune || []), st];
+    rebuild();
+  };
+  $('pundo').addEventListener('click', () => {
+    if (!(state.params.prune || []).length) return;
+    state.params.prune = state.params.prune.slice(0, -1);
+    if (!state.params.prune.length) delete state.params.prune;
+    rebuild();
+  });
+  $('pclear').addEventListener('click', async () => {
+    if (!(state.params.prune || []).length) return;
+    if (!(await ask('Ta bort alla klipp?', { ok: 'Ta bort' }))) return;
+    delete state.params.prune;
+    rebuild();
+  });
 }
 
 function showStats() {
@@ -426,6 +474,7 @@ function openPane(name) {
 }
 
 function initUi() {
+  initPrune();
   document.querySelectorAll('#dock button').forEach((b) => b.addEventListener('click', () => openPane(b.dataset.pane)));
   $('sheetclose').addEventListener('click', () => openPane($('sheet').dataset.pane));
   // drag the sheet's header up for a taller sheet, down to close it
