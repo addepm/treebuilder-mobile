@@ -58,12 +58,14 @@ body.open.tall #view { bottom: calc(var(--sb) + 58px + 78vh); bottom: calc(var(-
 .seg button.active { background: var(--head); color: var(--head-ink); }
 #lods { position: fixed; top: calc(var(--st) + 66px); right: calc(var(--sr) + 10px); box-shadow: 3px 3px 0 var(--shadow); }
 
-#prunebar { position: fixed; top: calc(var(--st) + 108px); left: calc(var(--sl) + 8px); display: flex; gap: 8px; align-items: center; z-index: 1; }
-#prunebar[hidden] { display: none; }
-#prunebar button { min-width: 64px; background: var(--panel); }
-#prunebar button[aria-pressed=true] { background: var(--bad); color: #fff; }
-#pcount { background: var(--panel); border: 2px solid var(--line); padding: 2px 6px; font-size: 13px; }
-#pcount:empty { display: none; }
+#toolbar { position: fixed; top: calc(var(--st) + 108px); left: calc(var(--sl) + 8px); right: calc(var(--sr) + 8px); display: flex; flex-wrap: wrap; gap: 8px; align-items: center; z-index: 1; pointer-events: none; }
+#toolbar > * { pointer-events: auto; }
+#toolbar [hidden] { display: none; }
+#toolbar button { min-width: 64px; background: var(--panel); }
+#toolbar button[aria-pressed=true] { background: var(--bad); color: #fff; }
+#t-moss[aria-pressed=true] { background: var(--ok); }
+#tcount { background: var(--panel); border: 2px solid var(--line); padding: 2px 6px; font-size: 13px; }
+#tcount:empty { display: none; }
 #dock { position: fixed; left: 0; right: 0; bottom: 0; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr));
   background: var(--panel); border-top: 2px solid var(--line); padding: 6px calc(var(--sr) + 6px) calc(var(--sb) + 6px) calc(var(--sl) + 6px); gap: 6px; z-index: 3; }
 #dock button { box-shadow: none; font-weight: 700; font-size: 14px; padding: 0 4px; }
@@ -148,3 +150,17 @@ dialog p { white-space: pre-line; margin-top: 0; }
 #dlginput { width: 100%; margin-bottom: 12px; }
 .dlgbtns { display: flex; gap: 10px; justify-content: flex-end; }
 @media (prefers-reduced-motion: reduce) { #pill.busy::before { animation: none; } #bootbar { transition: none; } }
+
+/* tree from a photo: the desktop dialog, fitted to a phone */
+#phdlg { width: calc(100% - 16px); max-width: 720px; max-height: calc(100dvh - 16px); padding: 12px; overflow-y: auto; }
+#phdlg h3 { margin: 0 0 8px; }
+#phcanvas { display: block; max-width: 100%; max-height: 55dvh; border: 2px solid var(--line); touch-action: none; }
+.phdrop { border: 2px dashed var(--line); padding: 20px 12px; text-align: center; }
+.phrow { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; margin-top: 8px; font-size: 14px; }
+.phrow label { display: flex; align-items: center; gap: 6px; }
+.phrow input[type=number] { width: 5em; }
+.phrow input[type=checkbox], .phrow input[type=radio] { width: 22px; height: 22px; min-height: 0; accent-color: var(--accent); }
+.phrow .spacer { flex: 1; }
+.phtools { padding: 4px 6px; border: 2px solid var(--line); background: var(--panel2); }
+#phdlg .sw { display: inline-block; width: 14px; height: 14px; border: 1px solid var(--line); vertical-align: middle; }
+#phdlg .hint { font-size: 12px; }

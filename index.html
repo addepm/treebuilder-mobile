@@ -30,10 +30,12 @@
   <button data-lod="0" class="active">LOD0</button><button data-lod="1">1</button><button data-lod="2">2</button><button data-lod="3">3</button>
 </div>
 
-<div id="prunebar" hidden>
-  <button id="prune" aria-pressed="false">Sax</button>
-  <button id="pundo" hidden>Ångra</button>
-  <span id="pcount"></span>
+<div id="toolbar">
+  <button id="t-prune" aria-pressed="false">Sax</button>
+  <button id="t-moss" aria-pressed="false">Mossa</button>
+  <button id="t-sculpt" aria-pressed="false" hidden>Forma</button>
+  <button id="tundo" hidden>Ångra</button>
+  <span id="tcount"></span>
 </div>
 
 <aside id="sheet" hidden>
@@ -42,7 +44,10 @@
     <button id="sheetclose" class="icon" aria-label="Stäng">✕</button>
   </div>
   <div class="sheetbody">
-    <div id="pane-controls" class="pane"></div>
+    <div id="pane-controls" class="pane">
+      <div class="block"><button id="photobtn">Träd från bild…</button></div>
+      <div id="controls"></div>
+    </div>
 
     <div id="pane-view" class="pane" hidden>
       <div class="block">
@@ -55,14 +60,31 @@
       <label class="chk"><input type="checkbox" id="final" checked> Bygg hela trädet när du släpper reglaget</label>
       <label class="chk"><input type="checkbox" id="remesh"> Remesh av stam och grenar i förhandsvisningen (långsamt, exporten har det alltid)</label>
       <label class="chk"><input type="checkbox" id="match"> Matcha LOD-silhuett i förhandsvisningen (långsamt)</label>
+      <h3>Verktyg på trädet</h3>
+      <p class="hint">Tryck på Sax, Mossa eller Forma uppe till vänster och dra med fingret på modellen. Börja draget i luften bredvid den för att vrida kameran som vanligt. Verktygen fungerar bara när en enskild LOD visas.</p>
       <h3>Grensax</h3>
-      <p class="hint">Tryck på Sax uppe till vänster och dra med fingret över grenarna du vill ta bort. Börja draget i luften bredvid trädet för att vrida kameran som vanligt. Saxen klipper bara när en enskild LOD visas.</p>
       <label class="lrow">Saxens storlek <input type="range" id="pradius" min="8" max="160" step="1" value="36"></label>
       <label class="lrow">Sax
         <select id="pmode"><option value="cut">Klipp av där saxen tar</option><option value="whole">Ta bort hela grenen</option></select>
       </label>
       <label class="chk"><input type="checkbox" id="pstem"> Får klippa stammen (toppa trädet)</label>
       <div class="block"><button id="pclear">Ta bort alla klipp</button></div>
+      <h3>Mosspensel</h3>
+      <label class="lrow">Penselns storlek <input type="range" id="mradius" min="8" max="160" step="1" value="40"></label>
+      <label class="lrow">Pensel
+        <select id="mmode"><option value="add">Lägg på mossa</option><option value="erase">Sudda mossa</option></select>
+      </label>
+      <div class="block"><button id="mclear">Ta bort all målning</button></div>
+      <h3>Forma (jordgubbe och broccoli)</h3>
+      <label class="lrow">Penselns storlek <input type="range" id="sradius" min="8" max="200" step="1" value="50"></label>
+      <label class="lrow">Pensel
+        <select id="smode"><option value="grab">Dra (flytta)</option><option value="normal">In/ut längs ytan (dra upp eller ner)</option><option value="relax">Relax (släta ut)</option></select>
+      </label>
+      <label class="lrow" id="sstrengthrow" hidden>Styrka <input type="range" id="sstrength" min="0.05" max="1" step="0.05" value="0.5"></label>
+      <label class="lrow">Forma
+        <select id="spart"><option value="">Allt</option><option value="fruit">Bara bär/huvud</option><option value="leaves">Bara blad och foderblad</option><option value="stem">Bara stjälkar</option></select>
+      </label>
+      <div class="block"><button id="sreset">Nollställ form</button></div>
       <h3>Ljus</h3>
       <label class="chk"><input type="checkbox" id="sunon" checked> Sol</label>
       <label class="lrow">Solens riktning <input type="range" id="sunaz" min="-180" max="180" step="1" value="-142"></label>
@@ -126,6 +148,49 @@
     <input id="dlginput" type="text" autocomplete="off" hidden>
     <div class="dlgbtns"><button value="cancel" id="dlgcancel">Avbryt</button><button value="ok" id="dlgok" class="primary">OK</button></div>
   </form>
+</dialog>
+
+<dialog id="phdlg">
+  <h3>Träd från bild</h3>
+  <div id="phdrop" class="phdrop">
+    <p>Dra en bild hit, klistra in med Ctrl+V, eller</p>
+    <button id="phpick" class="primary">Välj bild…</button>
+    <p class="hint">Bäst: hela trädet framifrån mot himlen, stammen synlig ner till marken.<br>Välj först art (ek, björk …), den bestämmer grenar, löv och bark.</p>
+  </div>
+  <div id="phmain" hidden>
+    <canvas id="phcanvas"></canvas>
+    <div class="phrow phtools">
+      <span>Verktyg:</span>
+      <label class="chk" title="Dra en ruta runt trädet och flytta mark- och kronlinjerna"><input type="radio" name="phtool" id="phtoolbox" value="box" checked> Ruta och linjer</label>
+      <label class="chk" title="Rita stam och huvudgrenar direkt på bilden. Trädet följer dina streck."><input type="radio" name="phtool" id="phtoolpen" value="pen"> Rita grenar</label>
+      <button id="phundo" title="Ta bort det senaste strecket (Ctrl+Z)" disabled>Ångra</button>
+      <button id="phclear" title="Ta bort alla streck. Då letas stam och grenar upp automatiskt igen." disabled>Rensa streck</button>
+      <label class="chk" title="Letar i fotot efter mindre grenar som växer ut från dina streck (följer mörka linjer ut mot kronans kant)"><input type="checkbox" id="phfind" checked> Hitta små grenar på strecken</label>
+      <label title="Hur många små grenar som letas upp">Antal <input type="number" id="phtwigs" min="0" max="60" value="16" style="width:4em"></label>
+    </div>
+    <p class="hint" id="phhint">Rosa = det som räknas som träd, orange = stam och huvudgrenar som hittades. Dra en ruta runt trädet om något annat kommer med (klick = hela bilden). Dra i de gula och blå linjerna för att flytta marken och kronans början. Välj "Rita grenar" för att själv rita stam och huvudgrenar.</p>
+    <div class="phrow">
+      <label title="Högre = mindre räknas som träd (ljusa kanter, dis), lägre = mer">Tröskel <input type="range" id="phthr" min="-1" max="1" step="0.05" value="0"></label>
+      <label class="chk"><input type="checkbox" id="phshowmask" checked> Visa vad som hittades</label>
+      <label class="chk"><input type="checkbox" id="phshowlimbs" checked> Visa grenarna</label>
+      <label title="Hur många huvudgrenar som letas upp i kronan (stammen och grenarna följer de mörka grenarna i fotot)">Huvudgrenar <input type="number" id="phlimbs" min="3" max="20" value="10" style="width:4em"></label>
+      <label title="Trädets verkliga höjd. Bredden räknas ut från bilden.">Höjd (m) <input type="number" id="phheight" min="2" max="45" step="0.5" style="width:5em"></label>
+    </div>
+    <div class="phrow">
+      <label class="chk"><input type="checkbox" id="phleaf"> Lövfärg från bilden <span class="sw" id="phleafsw"></span></label>
+      <label class="chk"><input type="checkbox" id="phbark"> Barkfärg från bilden <span class="sw" id="phbarksw"></span></label>
+      <label class="chk" title="Fotot visas halvgenomskinligt bakom trädet i 3D-vyn i samma skala, för jämförelse"><input type="checkbox" id="phbackdrop" checked> Visa bilden bakom trädet</label>
+    </div>
+    <p id="phinfo" class="hint"></p>
+  </div>
+  <div class="phrow end">
+    <button id="phnew">Annan bild…</button>
+    <button id="phremove" title="Ta bort bilden från trädet">Ta bort bilden</button>
+    <span class="spacer"></span>
+    <button id="phcancel">Avbryt</button>
+    <button id="phapply" class="primary" disabled>Använd</button>
+  </div>
+  <input type="file" id="phfile" accept="image/*" hidden>
 </dialog>
 
 <script>

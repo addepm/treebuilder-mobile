@@ -2,6 +2,7 @@
 // Pyodide, and the same 3D viewer (viewer.js) shows the tree. Sliders are built from the same
 // schema as on the computer, sized for touch.
 import { Viewer, wind } from './viewer.js';
+import { initPhoto } from './photo.js';
 
 {
 const $ = (id) => document.getElementById(id);
@@ -184,15 +185,15 @@ function fieldRow(field, base, onChange) {
 // groups that start open on a new species
 const OPEN = ['Träd', 'Jordgubbe', 'Broccoli'];
 function buildControls() {
-  const root = $('pane-controls');
-  const scroll = root.parentElement.scrollTop;
+  const root = $('controls');
+  const scroller = root.closest('.sheetbody');
+  const scroll = scroller.scrollTop;
   const open = new Set([...root.querySelectorAll('details[open]')].map((d) => d.dataset.group));
   if (!root.children.length || state.typeChanged) { OPEN.forEach((g) => open.add(g)); state.typeChanged = false; }
   root.innerHTML = '';
   const type = state.params.type || 'tree';
   for (const group of state.schema) {
     if (group.types && !group.types.includes(type)) continue;
-    if (group.optional === 'photo') continue;   // tree from a photo needs the desktop editor
     const det = el('details');
     det.dataset.group = group.group;
     det.open = open.has(group.group);
@@ -260,7 +261,7 @@ function buildControls() {
     det.appendChild(body);
     root.appendChild(det);
   }
-  root.parentElement.scrollTop = scroll;
+  scroller.scrollTop = scroll;
   $('name').value = state.params.name || '';
 }
 
@@ -272,7 +273,7 @@ const STRUCTURE = /^(trunk|levels|shape|height)(\.|$)/;
 const splineDrag = () => { const t = state.params.type; return $('splines').checked && STRUCTURE.test(state.dragPath || '') && (!t || t === 'tree'); };
 
 function schedule(final) {
-  pruneUi();
+  toolUi();
   if (final) remember();
   if (!final && timer) return;
   if (final) clearTimeout(timer);
@@ -313,51 +314,105 @@ async function run(draft) {
   }
 }
 
-// ------------------------------------------------------------ pruning shears (trees)
-// Same as the desktop editor: each drag over the branches is a cut in params.prune, which
-// treebuilder/prune.py applies on every build.
-function pruneUi() {
-  const tree = !state.params.type || state.params.type === 'tree';
-  $('prunebar').hidden = !tree;
-  if (!tree && viewer.pruneOn) setPrune(false);
-  const n = (state.params.prune || []).length;
-  $('pcount').textContent = n ? `${n} klipp` : '';
-  $('pundo').hidden = !n;
+// ------------------------------------------------------------ brushes on the 3D view
+// Same as the desktop editor. Trees: pruning shears (params.prune, treebuilder/prune.py) and the
+// moss brush (params.moss.paint, treebuilder/moss.py). Strawberry and broccoli: Forma, the soft
+// selection brush (params.sculpt, plants/sculpt.py). One tool at a time; a finger that starts on
+// the model draws, one that starts beside it turns the camera.
+const TOOLS = {
+  prune: { label: 'Sax', tree: true, count: (p) => (p.prune || []).length, unit: 'klipp' },
+  moss: { label: 'Mossa', tree: true, count: (p) => ((p.moss || {}).paint || []).length, unit: 'drag' },
+  sculpt: { label: 'Forma', tree: false, count: (p) => (p.sculpt || []).length, unit: 'drag' },
+};
+let tool = null;
+const isTree = () => !state.params.type || state.params.type === 'tree';
+
+function toolUi() {
+  const tree = isTree();
+  for (const [name, t] of Object.entries(TOOLS)) $('t-' + name).hidden = t.tree !== tree;
+  if (tool && TOOLS[tool].tree !== tree) setTool(null);
+  const n = tool ? TOOLS[tool].count(state.params) : 0;
+  $('tcount').textContent = n ? `${n} ${TOOLS[tool].unit}` : '';
+  $('tundo').hidden = !n;
 }
-function setPrune(on) {
-  viewer.setPrune(on);
-  $('prune').setAttribute('aria-pressed', String(on));
-  $('prune').textContent = on ? 'Sax på' : 'Sax';
-  if (on && viewer.lod === 'all') status('Saxen klipper bara när en enskild LOD visas. Välj LOD0–3.', 'err');
+function setTool(name) {
+  tool = name;
+  viewer.setPrune(name === 'prune');
+  viewer.setMoss(name === 'moss');
+  viewer.setSculpt(name === 'sculpt');
+  if (name) viewer.brushPx = Number($({ prune: 'pradius', moss: 'mradius', sculpt: 'sradius' }[name]).value);
+  for (const n of Object.keys(TOOLS)) {
+    const b = $('t-' + n);
+    b.setAttribute('aria-pressed', String(n === name));
+    b.textContent = TOOLS[n].label + (n === name ? ' på' : '');
+  }
+  if (name && viewer.lod === 'all') status('Verktygen fungerar bara när en enskild LOD visas. Välj LOD0–3.', 'err');
+  toolUi();
 }
-function initPrune() {
-  const radius = () => { viewer.prunePx = Number($('pradius').value); if (viewer.pruneOn) viewer.brushPx = viewer.prunePx; };
-  radius();
-  $('pradius').addEventListener('input', radius);
+
+function initTools() {
+  for (const n of Object.keys(TOOLS)) $('t-' + n).addEventListener('click', () => setTool(tool === n ? null : n));
+  // a finger leaves no hover: hide the brush circle when it lifts
+  window.addEventListener('pointerup', (e) => { if (e.pointerType !== 'mouse') viewer.cursor.style.display = 'none'; });
+  viewer.onPruneHint = () => status('Verktygen fungerar bara när en enskild LOD visas. Välj LOD0–3.', 'err');
+  const changed = () => { viewer.clearPruneMarks(); toolUi(); remember(); run(true); schedule(true); };   // quick look first, then the full tree
+
+  // shears
+  const pr = () => { viewer.prunePx = Number($('pradius').value); if (tool === 'prune') viewer.brushPx = viewer.prunePx; };
+  pr();
+  $('pradius').addEventListener('input', pr);
   $('pmode').addEventListener('change', (e) => { viewer.pruneMode = e.target.value; });
   $('pstem').addEventListener('change', (e) => { viewer.pruneStem = e.target.checked; });
-  $('prune').addEventListener('click', () => setPrune(!viewer.pruneOn));
-  // a finger leaves no hover: hide the shears' circle when it lifts
-  window.addEventListener('pointerup', (e) => { if (e.pointerType !== 'mouse') viewer.cursor.style.display = 'none'; });
-  const rebuild = () => { pruneUi(); remember(); run(true); schedule(true); };   // quick look first, then the full tree
-  viewer.onPruneHint = () => status('Saxen klipper bara när en enskild LOD visas. Välj LOD0–3.', 'err');
   viewer.onPrune = (st) => {
     if (state.params.height) st.h = state.params.height;
     state.params.prune = [...(state.params.prune || []), st];
-    rebuild();
+    changed();
   };
-  $('pundo').addEventListener('click', () => {
-    if (!(state.params.prune || []).length) return;
-    state.params.prune = state.params.prune.slice(0, -1);
-    if (!state.params.prune.length) delete state.params.prune;
-    rebuild();
+
+  // moss
+  const mr = () => { viewer.mossPx = Number($('mradius').value); if (tool === 'moss') viewer.brushPx = viewer.mossPx; };
+  mr();
+  $('mradius').addEventListener('input', mr);
+  $('mmode').addEventListener('change', (e) => { viewer.mossErase = e.target.value === 'erase'; });
+  const setPaint = (paint) => {
+    const moss = { ...(state.params.moss || {}) };
+    if (paint.length) moss.paint = paint; else delete moss.paint;
+    state.params.moss = moss;
+    changed();
+  };
+  viewer.onMoss = (st) => {
+    if (state.params.height) st.h = state.params.height;
+    if (!state.params.moss) state.params.moss = { top: 0, foot: 0, length: 0.045 };
+    setPaint([...(state.params.moss.paint || []), st]);
+  };
+
+  // Forma (plants)
+  const sr = () => { if (tool === 'sculpt') viewer.brushPx = Number($('sradius').value); };
+  $('sradius').addEventListener('input', sr);
+  $('smode').addEventListener('change', (e) => { viewer.brushMode = e.target.value; $('sstrengthrow').hidden = e.target.value !== 'relax'; });
+  const ss = () => { viewer.brushStrength = Number($('sstrength').value); };
+  ss();
+  $('sstrength').addEventListener('input', ss);
+  $('spart').addEventListener('change', (e) => { viewer.brushPart = e.target.value; });
+  viewer.onStroke = (st) => {
+    state.params.sculpt = [...(state.params.sculpt || []), st];
+    toolUi(); remember(); schedule(true);
+  };
+
+  $('tundo').addEventListener('click', () => {
+    const p = state.params;
+    if (tool === 'prune' && (p.prune || []).length) { p.prune = p.prune.slice(0, -1); if (!p.prune.length) delete p.prune; changed(); }
+    if (tool === 'moss') { const paint = (p.moss || {}).paint || []; if (paint.length) setPaint(paint.slice(0, -1)); }
+    if (tool === 'sculpt' && (p.sculpt || []).length) { p.sculpt = p.sculpt.slice(0, -1); if (!p.sculpt.length) delete p.sculpt; toolUi(); remember(); schedule(true); }
   });
-  $('pclear').addEventListener('click', async () => {
-    if (!(state.params.prune || []).length) return;
-    if (!(await ask('Ta bort alla klipp?', { ok: 'Ta bort' }))) return;
-    delete state.params.prune;
-    rebuild();
-  });
+  const clear = async (what, text, fn) => {
+    if (!(await ask(text, { ok: 'Ta bort' }))) return;
+    fn(state.params);
+    changed();
+  };
+  $('pclear').addEventListener('click', () => (state.params.prune || []).length && clear('prune', 'Ta bort alla klipp?', (p) => { delete p.prune; }));
+  $('mclear').addEventListener('click', () => ((state.params.moss || {}).paint || []).length && clear('moss', 'Ta bort all målad mossa?', (p) => { delete p.moss.paint; }));
+  $('sreset').addEventListener('click', () => (state.params.sculpt || []).length && clear('sculpt', 'Nollställ formen?', (p) => { delete p.sculpt; }));
 }
 
 function showStats() {
@@ -473,8 +528,27 @@ function openPane(name) {
   $('sheettitle').textContent = { controls: 'Reglage', view: 'Vy och kvalitet', wind: 'Vind', save: 'Spara och exportera' }[name];
 }
 
+// Tree from a photo: the desktop editor's dialog (photo.js) as it is. Its one server call,
+// /api/photo, goes to the Python worker instead.
+function initPhotoTool() {
+  const realFetch = window.fetch.bind(window);
+  window.fetch = async (url, opts) => {
+    if (url !== '/api/photo') return realFetch(url, opts);
+    try {
+      const out = await call('photo', JSON.parse(opts.body));
+      return new Response(JSON.stringify(out), { status: 200, headers: { 'Content-Type': 'application/json' } });
+    } catch (e) {
+      return new Response(JSON.stringify({ error: e.message }), { status: 400, headers: { 'Content-Type': 'application/json' } });
+    }
+  };
+  initPhoto({ viewer, getParams: () => state.params, apply: (fn) => { fn(state.params); buildControls(); schedule(true); }, status, message });
+  // the dialog opens from the Reglage sheet; close the sheet so the photo gets the screen
+  $('photobtn').addEventListener('click', () => { if (!$('sheet').hidden) openPane($('sheet').dataset.pane); }, true);
+}
+
 function initUi() {
-  initPrune();
+  initTools();
+  initPhotoTool();
   document.querySelectorAll('#dock button').forEach((b) => b.addEventListener('click', () => openPane(b.dataset.pane)));
   $('sheetclose').addEventListener('click', () => openPane($('sheet').dataset.pane));
   // drag the sheet's header up for a taller sheet, down to close it

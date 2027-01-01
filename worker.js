@@ -39,6 +39,7 @@ const ops = {
     const buf = bytes(r);
     return [{ buf }, [buf]];
   },
+  photo(body) { return JSON.parse(api.photo(JSON.stringify(body))); },
   export(body) {
     const r = api.export(JSON.stringify(body));
     const info = JSON.parse(r.get(0));
