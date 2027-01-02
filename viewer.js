@@ -132,7 +132,7 @@ float tbWashed() { return 0.84 + 0.32 * tbNoise(vRest * uUntile * 0.45 + 11.7); 
 // first, otherwise there is nothing to replace
 const openChunks = (src) => src.replace(/#include <(normal_fragment_begin|normal_fragment_maps)>/g, (m, n) => THREE.ShaderChunk[n]);
 
-function patchMaterial(mat, lower, keepNormals) {
+export function patchMaterial(mat, lower, keepNormals) {
   const low = !!(lower && lower.map);
   mat.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, wind);
@@ -261,7 +261,7 @@ ${mat.userData.tb_feather ? 'if (diffuseColor.a < 0.03) discard;' : '#include <a
 // Field stone: the same picture as the Blender add-on's stone_material. The granite image is laid
 // on from three sides and blended, each stone has its own place in it and its own tint, and moss
 // takes over with a ragged edge where _leaf_axis says (x = how mossy, z = -how willingly).
-function patchStone(mat, felt) {
+export function patchStone(mat, felt) {
   const mc = mat.userData.tb_moss_color || [0.39, 0.43, 0.21];
   mat.normalMap = null;       // the relief comes from the image's alpha
   mat.onBeforeCompile = (shader) => {
@@ -324,7 +324,7 @@ vec4 tbBox(sampler2D t, vec3 p, vec3 w) { return texture2D(t, p.zy) * w.x + text
   mat.customProgramCacheKey = () => 'tbstone';
 }
 
-function windDepthMaterial(map) {
+export function windDepthMaterial(map) {
   const m = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, map, alphaTest: map ? 0.5 : 0 });
   m.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, wind);
