@@ -166,6 +166,12 @@ function patchMaterial(mat, lower, keepNormals) {
         .replace('#include <alphatest_fragment>', `#ifdef USE_MAP
   vec2 tbd = max(abs(dFdx(vMapUv)), abs(dFdy(vMapUv))) * uTexSize;
   diffuseColor.a *= 1.0 + max(log2(max(tbd.x, tbd.y)), 0.0) * uMipAlpha;
+${mat.userData.tb_feather ? `  // close up the texture is magnified: draw a crisp edge there, not a wide half covered haze
+  float tbCrisp = clamp((diffuseColor.a - 0.4) / max(fwidth(diffuseColor.a), 0.001) + 0.5, 0.0, 1.0);
+  diffuseColor.a = mix(tbCrisp, diffuseColor.a, smoothstep(0.4, 1.5, max(tbd.x, tbd.y)));` : ''}
+${/_Leaves$/.test(mat.name || '') ? `  // a card seen from its edge is only long smeared streaks: let it fade out
+  vec3 tbFace = normalize(cross(dFdx(vViewPosition), dFdy(vViewPosition)));
+  diffuseColor.a *= smoothstep(0.05, 0.22, abs(dot(tbFace, normalize(vViewPosition))));` : ''}
 #endif
 ${mat.userData.tb_feather ? 'if (diffuseColor.a < 0.03) discard;' : '#include <alphatest_fragment>'}`);
       // keep the alpha: alpha to coverage turns it into the share of the pixel that is covered
@@ -248,7 +254,7 @@ ${mat.userData.tb_feather ? 'if (diffuseColor.a < 0.03) discard;' : '#include <a
   mapN = mapN * 2.0 - 1.0;`);
     }
   };
-  mat.customProgramCacheKey = () => 'tb' + (low ? 'L' : '') + (low && lower.normalMap ? 'M' : '') + (keepNormals ? 'N' : '') +
+  mat.customProgramCacheKey = () => 'tb' + (mat.userData.tb_feather ? 'F' : '') + (/_Leaves$/.test(mat.name || '') ? 'B' : '') + (low ? 'L' : '') + (low && lower.normalMap ? 'M' : '') + (keepNormals ? 'N' : '') +
     (keepNormals && (mat.userData.tb_color_var || mat.userData.tb_yellow_var) ? 'V' : '');
 }
 
@@ -359,7 +365,10 @@ function makePerson() {
 export class Viewer {
   constructor(canvas) {
     this.canvas = canvas;
-    const r = this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+    // no alpha in the canvas: needles write their coverage as alpha (see tb_feather) and the page
+    // behind would shine through them. three.js always asks for an alpha channel, so make it here
+    const context = canvas.getContext('webgl2', { alpha: false, antialias: true, depth: true, stencil: false }) || undefined;
+    const r = this.renderer = new THREE.WebGLRenderer({ canvas, context, antialias: true });
     r.setPixelRatio(Math.min(window.devicePixelRatio, 2));
     r.shadowMap.enabled = true;
     r.shadowMap.type = THREE.PCFSoftShadowMap;

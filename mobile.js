@@ -84,7 +84,7 @@ const VIEW_ONLY = new Set(['leaves.color_var', 'leaves.yellow_var']);
 function instantChange(path, final) {
   if (!viewer.instant(path, state.params, state.baked)) return false;
   if (VIEW_ONLY.has(path)) { if (final) remember(); return true; }
-  if (final) schedule(true);
+  if (final) released();
   return true;
 }
 
@@ -201,7 +201,7 @@ function buildControls() {
     const sum = el('summary', '', group.group);
     det.appendChild(sum);
     const body = el('div', 'grp');
-    const changed = (final, rebuild) => { if (rebuild) buildControls(); schedule(final); };
+    const changed = (final, rebuild) => { if (rebuild) buildControls(); if (final) released(); else schedule(false); };
 
     if (group.optional) {
       const on = getPath(state.params, group.optional) !== undefined;
@@ -269,16 +269,26 @@ function buildControls() {
 // ------------------------------------------------------------ building
 // Like the desktop editor: while a slider moves a quick draft (or the branch centre lines) is
 // built, one after the other as fast as they come back; letting go builds the whole tree.
-let timer = null, busy = false, pending = null, refitNext = true;
+let timer = null, later = null, busy = false, pending = null, refitNext = true;
 const STRUCTURE = /^(trunk|levels|shape|height)(\.|$)/;
 const splineDrag = () => { const t = state.params.type; return $('splines').checked && STRUCTURE.test(state.dragPath || '') && (!t || t === 'tree'); };
 
+// A slider was let go. With "Bygg hela trädet direkt" off the draft stays while more sliders are
+// tried, and the whole tree follows after a short rest: the draft's coarse leaves never remain.
+function released() {
+  if ($('final').checked) return schedule(true);
+  schedule(false);
+  remember();
+  later = setTimeout(() => schedule(true), 2500);
+}
+
 function schedule(final) {
+  clearTimeout(later);
   toolUi();
   if (final) remember();
   if (!final && timer) return;
   if (final) clearTimeout(timer);
-  timer = setTimeout(() => { timer = null; run(final ? !$('final').checked : splineDrag() ? 'skel' : true); }, final ? 10 : 0);
+  timer = setTimeout(() => { timer = null; run(final ? false : splineDrag() ? 'skel' : true); }, final ? 10 : 0);
 }
 
 async function run(draft) {
